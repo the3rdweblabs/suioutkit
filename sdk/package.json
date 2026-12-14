@@ -32,11 +32,11 @@
     "url": "https://github.com/the3rdweblabs/suioutkit/issues"
   },
   "dependencies": {
-    "@mysten/dapp-kit-core": "^1.6.18",
-    "@mysten/payment-kit": "^0.2.18",
-    "@mysten/sui": "^2.26.2",
-    "@stripe/stripe-js": "^10.3.0",
-    "lucide-react": "^1.33.0",
+    "@mysten/dapp-kit-core": "^2.0.5",
+    "@mysten/payment-kit": "^0.3.4",
+    "@mysten/sui": "^3.1.2",
+    "@stripe/stripe-js": "^10.5.0",
+    "lucide-react": "^1.88.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"

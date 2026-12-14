@@ -26,15 +26,15 @@
   "author": "SuiOutKit Team",
   "license": "AGPL-3.0-only-or-later",
   "dependencies": {
-    "@mysten/payment-kit": "^0.2.18",
-    "@mysten/sui": "^2.26.2",
-    "@mysten/walrus": "^1.2.19",
+    "@mysten/payment-kit": "^0.3.1",
+    "@mysten/sui": "^3.0.1",
+    "@mysten/walrus": "^2.0.1",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.2.1",
-    "ioredis": "^6.0.0",
+    "ioredis": "^6.1.0",
     "node-fetch": "^3.3.2",
-    "stripe": "^22.5.0"
+    "stripe": "^23.2.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
