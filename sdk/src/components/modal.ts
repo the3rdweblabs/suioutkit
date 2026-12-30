@@ -17,6 +17,7 @@ import { CheckoutSession, ChargeResponse, CheckoutStatusResponse, CryptoIntentRe
 import PaymentStatusUI from "./PaymentStatusUI";
 import { joinApiPath } from "../config/api.js";
 import { formatCurrency } from "../utils/format.js";
+import { fundingMarket, inspectFunding, inspectPendingFunding } from "../utils/funding.js";
 
 const SUI_GRPC_URLS = {
   mainnet: "https://fullnode.mainnet.sui.io:443",
@@ -40,6 +41,7 @@ export class SuiOutKitModal {
   private onPaymentCompleteCallback?: (result: PaymentResult) => void;
   private redirectUrl?: string;
   private autoCloseOnSuccess?: boolean;
+  private enableBitpontFunding: boolean;
   private cryptoIntent: CryptoIntentResponse | null = null;
   private dAppKit: any | null = null;
   private paymentClient: any | null = null;
@@ -53,6 +55,7 @@ export class SuiOutKitModal {
     this.onPaymentCompleteCallback = options?.onPaymentComplete;
     this.redirectUrl = options?.redirectUrl;
     this.autoCloseOnSuccess = options?.autoCloseOnSuccess;
+    this.enableBitpontFunding = options?.enableBitpontFunding === true;
     this.ensureDAppKit(); // Initialize early so wallets have time to inject
     this.injectStyles();
     this.createModal();
@@ -1021,6 +1024,57 @@ export class SuiOutKitModal {
     }
 
     try {
+      const intent = this.cryptoIntent;
+      const selectedCoin = this.session.coinType;
+      const mode = (window as any).SuiOutKitNetwork;
+      const balanceClient = this.enableBitpontFunding && mode === "mainnet"
+        ? dAppKit.stores.$currentClient.get() as SuiGrpcClient
+        : null;
+      const market = balanceClient ? fundingMarket(balanceClient.network, selectedCoin, intent.coinType) : null;
+      if (balanceClient && fundingMarket("mainnet", intent.coinType, intent.coinType) && !market) {
+        this.renderErrorPanel("The payment asset or wallet network has changed. Return to the payment methods.");
+        return;
+      }
+      if (market && balanceClient) {
+        this.renderLoadingPanel("Checking payment status and wallet balance...");
+        // Check the payment is still pending before examining its exact asset.
+        // Discard any result if the payer closes the modal or switches wallet.
+        const panel = this.overlay?.querySelector("#sok-content-panel")?.firstElementChild;
+        const current = () => {
+          const connected = (dAppKit.stores as any)?.$connection?.get?.() || {};
+          const visible = !!panel && this.overlay?.classList.contains("active") &&
+            this.overlay.querySelector("#sok-content-panel")?.firstElementChild === panel;
+          if (!visible) return false;
+          const matches = this.cryptoIntent === intent && this.session.coinType === selectedCoin &&
+            (window as any).SuiOutKitNetwork === "mainnet" &&
+            dAppKit.stores.$currentClient.get() === balanceClient &&
+            (connected.currentAccount || connected.account)?.address === account.address;
+          if (!matches) this.renderErrorPanel("The checkout or wallet changed. Return to payment methods to check again.");
+          return matches;
+        };
+        try {
+          const check = await inspectPendingFunding(market, baseUnits, current, async () => {
+            const status = await fetch(joinApiPath(this.backendUrl, "checkout", "status", this.session.nonce), { cache: "no-store" });
+            return status.ok ? (await status.json()).status : null;
+          }, async (coinType) => {
+            const { balance } = await balanceClient.getBalance({ owner: account.address, coinType });
+            return balance;
+          });
+          if (check.state === "stale" || !current()) return;
+          if (check.state === "not-pending") {
+            this.renderErrorPanel("This checkout is no longer confirmed pending. Return to the merchant to check its status.");
+            return;
+          }
+          if (check.state === "shortfall") {
+            this.renderFundingShortfall(check);
+            return; // No signing or submission on a verified shortfall.
+          }
+          this.renderLoadingPanel("Waiting for wallet approval...");
+        } catch {
+          if (current()) this.renderErrorPanel("Unable to verify the payment balance or status. Return to the payment methods and check again.");
+          return;
+        }
+      }
       const paymentClient = this.ensurePaymentClient();
       const tx = new Transaction();
       const paymentReceipt = tx.add(paymentClient.paymentKit.calls.processRegistryPayment({
@@ -1088,6 +1142,22 @@ export class SuiOutKitModal {
     } catch (err) {
       this.renderErrorPanel(`Payment failed: ${(err as any)?.message || String(err)}`);
     }
+  }
+
+  private renderFundingShortfall(check: Extract<Awaited<ReturnType<typeof inspectFunding>>, { state: "shortfall" }>) {
+    const container = this.overlay?.querySelector("#sok-content-panel");
+    if (!container) return;
+    this.cryptoIntent = null; // Returning to methods must load a fresh intent.
+    container.innerHTML = `
+      <button class="suioutkit-back" id="sok-back-btn">← Back to methods</button>
+      <div class="suioutkit-panel">
+        <h2 class="sok-success-title">Insufficient ${check.targetSymbol} on Sui mainnet</h2>
+        <p class="sok-status-text">No payment was submitted. You can use another payment method or fund your wallet first.</p>
+        ${check.url ? `<p class="sok-status-text"><a href="${check.url}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Compare ${check.sourceSymbol} to ${check.targetSymbol} on Bitpont (external)</a>. Bitpont may charge a fee. Review a fresh quote, minimum received and network fees, and keep enough SUI for gas.</p>` : ""}
+        <p class="sok-status-text">After funding, return to payment methods to check the current amount and balance. A new wallet approval is required; payment will not retry automatically.</p>
+      </div>
+    `;
+    container.querySelector("#sok-back-btn")?.addEventListener("click", () => this.renderSelectionPanel());
   }
 
   private async renderOutPayQRPanel() {
