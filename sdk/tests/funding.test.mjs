@@ -67,7 +67,7 @@ test("invalid amount or destination identity cannot prove a shortfall", async ()
   for (const amount of [0, -1, 0.1, NaN, Number.MAX_SAFE_INTEGER + 1]) {
     await assert.rejects(inspectFunding(usdc, amount, async () => { throw Error("must not read"); }), /Invalid payment amount/);
   }
-  for (const bad of ["-1", "1e4", "1.2", "", "NaN"]) {
+  for (const bad of ["-1", "1e4", "1.2", "", "NaN", 10, ["10"]]) {
     await assert.rejects(inspectFunding(usdc, 10, async () => ({ coinType: USDC, balance: bad })), /identity/);
   }
   await assert.rejects(inspectFunding(usdc, 10, async () => ({ coinType: SUI, balance: "0" })), /identity/);
@@ -96,4 +96,40 @@ test("wallet or checkout changes discard delayed status and balance results", as
     return { coinType: type, balance: "100" };
   });
   assert.deepEqual(balanceResult, { state: "stale" });
+});
+
+test("a checkout completed during either balance read cannot prompt payment or funding", async () => {
+  for (const [balance, finalStatus] of [["10", "SETTLED"], ["5", "PROCESSING"], ["0", "EXPIRED"], ["10", null]]) {
+    let status = "PENDING";
+    const result = await inspectPendingFunding(usdc, 10, () => true, async () => status, async (type) => {
+      if (balance === "10" || type === usdc.source) status = finalStatus;
+      return { coinType: type, balance: type === usdc.target ? balance : "100" };
+    });
+    assert.deepEqual(result, { state: "not-pending" });
+  }
+});
+
+test("rechecks status after balance reads and discards a late result on wallet change", async () => {
+  let current = true;
+  const calls = [];
+  const result = await inspectPendingFunding(sui, 10, () => current, async () => {
+    calls.push("status");
+    if (calls.length > 1) current = false;
+    return "PENDING";
+  }, async (type) => {
+    calls.push("balance");
+    return { coinType: type, balance: "10" };
+  });
+  assert.deepEqual(calls, ["status", "balance", "status"]);
+  assert.deepEqual(result, { state: "stale" });
+});
+
+test("a still-pending checkout keeps its funded or shortfall result", async () => {
+  for (const balance of ["10", "9"]) {
+    const result = await inspectPendingFunding(usdc, 10, () => true, async () => "PENDING", async (type) => ({
+      coinType: type, balance,
+    }));
+    assert.equal(result.state, balance === "10" ? "funded" : "shortfall");
+    if (result.state === "shortfall") assert.equal(result.url, usdc.url);
+  }
 });

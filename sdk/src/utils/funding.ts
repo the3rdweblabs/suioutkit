@@ -19,7 +19,8 @@ export function fundingMarket(network: string, selected: string | undefined, req
 type Balance = { coinType: string; balance: string };
 
 function readBalance(result: Balance, expected: string): bigint {
-  if (exactCoinType(result.coinType) !== expected || !/^\d+$/.test(result.balance)) {
+  if (typeof result.coinType !== "string" || exactCoinType(result.coinType) !== expected ||
+      typeof result.balance !== "string" || !/^\d+$/.test(result.balance)) {
     throw new Error("Balance identity could not be verified.");
   }
   return BigInt(result.balance);
@@ -63,5 +64,10 @@ export async function inspectPendingFunding(
     if (!isCurrent()) throw new Error("Checkout changed.");
     return getBalance(type);
   });
-  return isCurrent() ? check : { state: "stale" as const };
+  // Another payment method can settle the checkout while the wallet RPC is in flight.
+  // Recheck before either requesting a signature or suggesting more funding.
+  if (!isCurrent()) return { state: "stale" as const };
+  const latestStatus = await getStatus();
+  if (!isCurrent()) return { state: "stale" as const };
+  return latestStatus === "PENDING" ? check : { state: "not-pending" as const };
 }
