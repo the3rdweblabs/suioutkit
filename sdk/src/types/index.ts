@@ -102,4 +102,6 @@ export interface SuiOutKitModalOptions {
   onPaymentComplete?: (result: PaymentResult) => void;
   redirectUrl?: string;
   autoCloseOnSuccess?: boolean;
+  /** Opt in to a mainnet wallet balance check and optional external Bitpont funding help. */
+  enableBitpontFunding?: boolean;
 }

@@ -151,6 +151,7 @@ Options (`SuiOutKitModalOptions`):
 | `onPaymentComplete` | `(result: PaymentResult) => void` | Called after on-chain settlement with `{ nonce, txDigest, walrusBlobId }` |
 | `redirectUrl` | `string` | Redirect browser here after successful payment |
 | `autoCloseOnSuccess` | `boolean` | Auto-close the modal after settlement instead of showing success panel |
+| `enableBitpontFunding` | `boolean` | Default `false`. On mainnet, confirm checkout is pending before and after reading native SUI or USDC balances. When short, optionally offer a fresh swap quote on Bitpont.com (external service; fees may apply). No wallet address, order amount or session data is included in the link. Returning to payment methods requires a fresh intent and explicit wallet approval. |
 
 > **Note:** Theme, logo, and `allowedMethods` customization are not exposed on `openModal` today. Use [custom UI](#custom-ui-no-modal) or extend the modal in source if you need that.
 

@@ -10,7 +10,8 @@
   ],
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=browser --format=esm --outfile=dist/index.js && tsc --emitDeclarationOnly --declaration",
-    "build:types": "tsc --emitDeclarationOnly --declaration"
+    "build:types": "tsc --emitDeclarationOnly --declaration",
+    "test:funding": "node --test tests/funding.test.mjs"
   },
   "keywords": [
     "sui",
